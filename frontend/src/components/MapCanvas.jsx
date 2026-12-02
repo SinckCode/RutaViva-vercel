@@ -145,11 +145,22 @@ export default function MapCanvas({
         const zonesLayer = L.layerGroup().addTo(map);
         const selectionLayer = L.layerGroup().addTo(map);
 
+        /* El control de capas se deja desplegado en pantallas grandes, porque
+           así se ve de un vistazo que hay dos mapas base y dos capas que se
+           pueden apagar. En un teléfono ese mismo panel ocupa una esquina
+           entera del mapa, que es justo lo que se ha venido a mirar: ahí se
+           deja plegado y se abre tocándolo.
+
+           Se decide una sola vez, al crear el mapa, porque Leaflet lee esta
+           opción al construir el control. Girar el teléfono no lo recalcula,
+           y no merece la pena rehacer el control por eso. */
+        const pantallaAngosta = window.matchMedia("(max-width: 760px)").matches;
+
         L.control
             .layers(
                 { "Mapa de calles": streetLayer, "Mapa humanitario": humanitarianLayer },
                 { "Sitios culturales": sitesLayer, "Zonas turísticas": zonesLayer },
-                { collapsed: false, position: "topright" }
+                { collapsed: pantallaAngosta, position: "topright" }
             )
             .addTo(map);
 

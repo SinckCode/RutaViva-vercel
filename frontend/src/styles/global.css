@@ -802,12 +802,26 @@ input:focus, select:focus, textarea:focus {
     align-items: center;
     gap: 28px;
     border-bottom: 1px solid var(--surface-variant);
+
+    /* Las tres pestañas con sus contadores rondan los 345px: en un teléfono
+       angosto no caben y empujarían el ancho de TODA la página, que es el
+       peor sintoma responsivo. Que se desplacen ellas en vez de la página.
+       La barra de desplazamiento se oculta porque el borde inferior ya
+       insinua que hay mas contenido. */
+    overflow-x: auto;
+    scrollbar-width: none;
 }
+
+.tabs::-webkit-scrollbar { display: none; }
 
 .tab {
     display: flex;
     align-items: center;
     gap: 8px;
+    /* Sin esto el flex las encogeria hasta partir el texto en dos lineas
+       en vez de dejar que la barra se desplace. */
+    flex: none;
+    white-space: nowrap;
     padding: 10px 0;
     border: none;
     border-bottom: 2px solid transparent;
@@ -1040,7 +1054,10 @@ input:focus, select:focus, textarea:focus {
     padding: 0;
 }
 
-.leaflet-popup-content { margin: 0; width: 266px !important; }
+/* Leaflet fija el ancho del popup con un estilo en línea, por eso hace falta
+   el !important. Con min() se queda en los 266px de siempre cuando hay sitio
+   y se encoge en pantallas estrechas, donde ese ancho fijo se salía del mapa. */
+.leaflet-popup-content { margin: 0; width: min(266px, 74vw) !important; }
 
 .map-popup { font-family: var(--font-sans); padding: 16px; }
 
@@ -1362,7 +1379,13 @@ input:focus, select:focus, textarea:focus {
     .stat-charts { grid-template-columns: 1fr; }
 
     .map-sidebar { max-height: none; overflow: visible; }
-    .map-canvas { height: 62vh; }
+
+    /* El min-height de 520px del estilo base es mayor que la altura util de
+       muchos telefonos, asi que ahi mandaba el y el mapa se salia de la
+       pantalla por abajo. Al apilarse las columnas ya no hace falta ese
+       suelo tan alto. */
+    .map-canvas { height: 62vh; min-height: 340px; }
+
     .auth-layout { grid-template-columns: 1fr; }
     .auth-aside { display: none; }
     .navbar-links { gap: 18px; }
@@ -1384,6 +1407,44 @@ input:focus, select:focus, textarea:focus {
     .auth-aside-copy h1 { font-size: 32px; line-height: 38px; }
 
     .toast { right: 12px; left: 12px; max-width: none; }
+}
+
+/* Teléfonos. El salto anterior era 760px, pensado para tabletas: entre ese
+   ancho y los 360px de un móvil corriente hay demasiada diferencia como
+   para que sirvan los mismos valores. */
+@media (max-width: 480px) {
+    .app-main { padding: 12px; }
+    .page { gap: 16px; }
+    .card { padding: 16px; }
+
+    /* El titulo y su boton dejan de pelearse por la misma linea */
+    .page-header { flex-direction: column; align-items: stretch; }
+
+    .tabs { gap: 18px; }
+
+    /* Cinco cifras en dos columnas quedan muy apretadas a este ancho */
+    .stat-grid { grid-template-columns: 1fr; }
+
+    /* La etiqueta se llevaba 150px de los ~330 disponibles y la barra,
+       que es lo que se lee, se quedaba sin sitio. */
+    .bar-chart li { grid-template-columns: 96px 1fr 34px; gap: 8px; }
+
+    /* La leyenda es un control DENTRO del mapa: a dos columnas se comia
+       el ancho del propio mapa. */
+    .map-legend-grid { grid-template-columns: 1fr; }
+
+    .modal-backdrop { padding: 12px; }
+    .modal { padding: 18px; }
+
+    /* Los botones de confirmar y cancelar, a lo ancho y mas faciles de tocar */
+    .modal-actions { flex-direction: column-reverse; }
+    .modal-actions .button { width: 100%; justify-content: center; }
+}
+
+/* Teléfono en horizontal: muy poca altura y mucha anchura. Aqui el mapa no
+   se mide por el ancho sino por lo que queda de alto. */
+@media (max-height: 560px) and (max-width: 1100px) {
+    .map-canvas { height: 78vh; min-height: 240px; }
 }
 
 /* ─── Etiquetas permanentes de las zonas sobre el mapa ────────────── */
