@@ -1,0 +1,34 @@
+{
+  "name": "rutaviva-backend",
+  "version": "1.0.0",
+  "description": "RutaViva - API REST de sitios culturales georreferenciados (Express + MongoDB + Mongoose)",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js",
+    "seed": "node src/data/seed.js",
+    "tunnel": "ssh -N -L 127.0.0.1:27018:127.0.0.1:27017 $MONGO_SSH_HOST"
+  },
+  "keywords": [
+    "node",
+    "express",
+    "mongodb",
+    "mongoose",
+    "leaflet",
+    "geojson",
+    "turismo"
+  ],
+  "author": "Giorgio Tellez, Guillermo Hernandez, Samuel Guzman, Angel Onesto",
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.19.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.10"
+  }
+}
