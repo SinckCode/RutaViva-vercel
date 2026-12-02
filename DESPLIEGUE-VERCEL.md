@@ -16,20 +16,20 @@ Esta copia existe para tener el proyecto en línea **sin depender de ese servido
 
 ## Qué se cambió respecto al original
 
-Son **tres** archivos. El resto del código —las seis capas del backend, los modelos,
+Son **cinco** cambios puntuales. El resto del código —las seis capas del backend, los modelos,
 los servicios, los componentes de React— es idéntico.
 
 | Archivo | Cambio |
 |---|---|
 | `vercel.json` | Nuevo. Declara los dos servicios, el enrutado y el respaldo del SPA |
 | `backend/src/middlewares/database.middleware.js` | Nuevo. Abre la conexión con MongoDB desde la propia petición |
-| `backend/src/app.js` | Una línea: registra ese middleware para todo `/api` |
+| `backend/src/app.js` | Registra ese middleware para todo `/api` y acepta las peticiones del mismo origen en CORS |
 | `frontend/src/api/client.js` | La URL base ahora puede ser vacía, para usar rutas relativas |
 | `frontend/.env.example` · `backend/.env.example` | Notas sobre qué se configura en Vercel |
 
 ### Por qué hace falta el middleware de base de datos
 
-Es el cambio menos evidente de los cuatro, y sin él la aplicación se despliega pero no
+Es el cambio menos evidente de los cinco, y sin él la aplicación se despliega pero no
 funciona: `/api/health` responde `503` y cualquier consulta real acaba en `500`.
 
 En el servidor propio manda `src/index.js`: conecta MongoDB y **solo entonces** abre el
@@ -68,7 +68,31 @@ y la cadena vacía es *falsy*: el build de producción habría caído al `localh
 del visitante. Ahora se distingue "no configurada" de "configurada como vacía", y el
 respaldo depende de si la compilación es de desarrollo o de producción.
 
-Efecto lateral agradable: al ser mismo origen, **CORS deja de existir** en esta copia.
+### CORS no desaparece por compartir dominio
+
+Era tentador pensar que, al servirse todo desde el mismo dominio, CORS dejaba de
+importar. No es así, y el síntoma fue de los que despistan: **`/api/health` respondía y
+el login no**, contra el mismo servidor y en la misma sesión.
+
+La razón es que el navegador manda la cabecera `Origin` en toda petición cuyo método no
+sea `GET` ni `HEAD`, **aunque sea del mismo origen**:
+
+| Petición | Método | ¿Manda `Origin`? | Qué pasaba |
+|---|---|---|---|
+| `/api/health` | `GET` | No | pasaba CORS sin mirar la lista |
+| `/api/auth/login` | `POST` | Sí | la lista blanca la rechazaba con `403` |
+
+Es decir, el backend rechazaba por CORS al propio sitio que servía la página. En el
+servidor propio no ocurre porque allí el frontend y la API están en dominios distintos y
+la lista blanca tiene que autorizar de verdad.
+
+El arreglo es conceptual, no un parche de configuración: una petición del mismo origen
+no es lo que CORS vigila. La lista blanca existe para decidir qué **otros** sitios pueden
+llamar a la API, así que el mismo origen se acepta siempre, comparando el `Origin` con el
+host al que llegó la petición. Las peticiones de otros dominios siguen recibiendo `403`.
+
+Ventaja añadida: funciona igual en las URL de *preview* que Vercel genera por despliegue,
+sin tener que ir añadiéndolas a mano a `FRONTEND_ORIGINS`.
 
 ### Por qué el respaldo del SPA va DENTRO del servicio
 
@@ -172,7 +196,7 @@ git status --short | grep -i env     # no debe aparecer ningún .env (solo .env.
    | `JWT_EXPIRES_IN` | `8h` |
    | `BCRYPT_SALT_ROUNDS` | `10` |
    | `NODE_ENV` | `production` |
-   | `FRONTEND_ORIGINS` | el dominio que asigne Vercel |
+   | `FRONTEND_ORIGINS` | opcional: el dominio que asigne Vercel. Las peticiones del mismo origen se aceptan solas, así que esta lista solo hace falta si algún **otro** sitio va a llamar a la API |
 
    **`PORT` no se define**: lo inyecta Vercel y `src/index.js` lo lee de
    `process.env.PORT`.

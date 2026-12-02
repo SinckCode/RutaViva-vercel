@@ -27,21 +27,55 @@ const allowedOrigins = (process.env.FRONTEND_ORIGINS || "")
     .map((origin) => origin.trim())
     .filter(Boolean);
 
-app.use(cors({
-    origin(origin, callback) {
-        // Postman, REST Client y curl no siempre envian el header Origin
-        if (!origin || allowedOrigins.length === 0) {
-            return callback(null, true);
-        }
+/* ¿La petición viene del mismo sitio que la atiende?
 
-        if (allowedOrigins.includes(origin)) {
-            return callback(null, true);
-        }
+   El navegador manda la cabecera Origin en TODA petición cuyo método no sea
+   GET ni HEAD, aunque sea del mismo origen. En el servidor propio eso daba
+   igual, porque el frontend y la API viven en dominios distintos y la lista
+   blanca tenia que autorizar de verdad. En Vercel comparten dominio, y sin
+   esta comprobación pasaba algo desconcertante: /api/health funcionaba y el
+   login no. El primero es un GET y viaja sin Origin; el segundo es un POST,
+   llegaba con Origin y la lista blanca lo rechazaba con un 403 contra el
+   propio sitio que servia la pagina.
 
-        return callback(
-            new AppError(403, `El origen ${origin} no esta permitido por CORS.`)
-        );
+   Una petición del mismo origen no es lo que CORS vigila: la lista blanca
+   existe para decidir que OTROS sitios pueden llamar a la API. Así que se
+   acepta siempre, comparando el Origin con el host al que llego la petición.
+
+   Ninguna de las dos cabeceras se puede falsificar desde JavaScript en el
+   navegador —las dos estan en la lista de cabeceras prohibidas—, y un
+   cliente que no sea navegador ya entra por la rama de "sin Origin". */
+function esMismoOrigen(req, origin) {
+    // Detrás de un proxy el host público viene en x-forwarded-host
+    const host = req.headers["x-forwarded-host"] || req.headers.host;
+
+    if (!host) {
+        return false;
     }
+
+    try {
+        return new URL(origin).host === host;
+    } catch {
+        // Origin malformado: que lo resuelva la lista blanca
+        return false;
+    }
+}
+
+app.use(cors((req, callback) => {
+    const origin = req.headers.origin;
+
+    const permitido =
+        // Postman, REST Client y curl no siempre envian el header Origin
+        !origin ||
+        allowedOrigins.length === 0 ||
+        esMismoOrigen(req, origin) ||
+        allowedOrigins.includes(origin);
+
+    if (permitido) {
+        return callback(null, { origin: true });
+    }
+
+    callback(new AppError(403, `El origen ${origin} no esta permitido por CORS.`));
 }));
 
 // Procesar JSON (máximo 100kb por petición)
