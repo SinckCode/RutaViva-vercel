@@ -21,9 +21,39 @@ los servicios, los componentes de React— es idéntico.
 
 | Archivo | Cambio |
 |---|---|
-| `vercel.json` | Nuevo. Declara los dos servicios y el enrutado |
+| `vercel.json` | Nuevo. Declara los dos servicios, el enrutado y el respaldo del SPA |
+| `backend/src/middlewares/database.middleware.js` | Nuevo. Abre la conexión con MongoDB desde la propia petición |
+| `backend/src/app.js` | Una línea: registra ese middleware para todo `/api` |
 | `frontend/src/api/client.js` | La URL base ahora puede ser vacía, para usar rutas relativas |
 | `frontend/.env.example` · `backend/.env.example` | Notas sobre qué se configura en Vercel |
+
+### Por qué hace falta el middleware de base de datos
+
+Es el cambio menos evidente de los cuatro, y sin él la aplicación se despliega pero no
+funciona: `/api/health` responde `503` y cualquier consulta real acaba en `500`.
+
+En el servidor propio manda `src/index.js`: conecta MongoDB y **solo entonces** abre el
+puerto. En Vercel no hay proceso permanente — la aplicación de Express se convierte en
+una Function— y, sobre todo, Vercel elige el punto de entrada **por nombre**, en este
+orden:
+
+```
+app.js · index.js · server.js · src/app.js · src/index.js · src/server.js
+```
+
+Este proyecto tiene **los dos**: `src/app.js`, que solo exporta la aplicación, y
+`src/index.js`, que es quien llama a `connectDatabase()`. Vercel se queda con el primero
+de la lista, `src/app.js`, y **`src/index.js` no se ejecuta nunca**. Resultado: nadie
+abre la conexión y Mongoose deja las consultas esperando hasta agotar el tiempo.
+
+El arreglo es no depender de quién arranca la aplicación. El middleware abre la conexión
+desde la primera petición que la necesite y guarda la **promesa**, de modo que dos
+peticiones simultáneas en un contenedor frío esperen la misma en vez de abrir una cada
+una. En el servidor propio, donde `index.js` ya conectó, comprueba `readyState === 1` y
+pasa de largo: allí no cambia nada.
+
+> El primer acceso tras un rato de inactividad tarda algo más —se ve en el log como un
+> `/api/health` de ~1.7 s— porque es el que abre la conexión. Los siguientes van rápidos.
 
 ### Por qué cambió `client.js`
 
@@ -39,6 +69,35 @@ del visitante. Ahora se distingue "no configurada" de "configurada como vacía",
 respaldo depende de si la compilación es de desarrollo o de producción.
 
 Efecto lateral agradable: al ser mismo origen, **CORS deja de existir** en esta copia.
+
+### Por qué el respaldo del SPA va DENTRO del servicio
+
+Las rutas de React Router (`/login`, `/mapa`, `/catalogos`) no son archivos. En Nginx eso
+se resuelve con `try_files $uri /index.html`, y en Vercel con un rewrite a `index.html`
+— pero en modo `services` ese rewrite **no puede ir arriba**. La documentación lo dice
+sin rodeos:
+
+> *Routing into a service is final. If no route matches inside the service, Vercel does
+> not fall back to your other top-level rewrites.*
+
+Es decir: el rewrite de nivel superior solo decide **a qué servicio** va la petición. Una
+vez dentro, si `/login` no corresponde a ningún archivo, el servicio devuelve su propio
+404 y ya no se vuelve a mirar la tabla de arriba. Por eso el respaldo se declara en el
+propio servicio:
+
+```json
+"frontend": {
+  "root": "frontend",
+  "framework": "vite",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
+```
+
+No rompe los archivos estáticos: Vercel consulta el sistema de archivos antes de aplicar
+rewrites, así que `/assets/index-*.js` se sigue sirviendo tal cual y solo caen en
+`index.html` las rutas que no existen como archivo.
 
 ---
 
@@ -125,13 +184,22 @@ git status --short | grep -i env     # no debe aparecer ningún .env (solo .env.
 ## 5. Comprobar
 
 ```bash
-curl https://<tu-proyecto>.vercel.app/api/health     # 200 y "conectado"
-curl https://<tu-proyecto>.vercel.app/api/sites      # 401 sin token
+B=https://<tu-proyecto>.vercel.app
+
+curl -s $B/api/health                                  # 200, "conectado" y los 6 conteos
+curl -s -o /dev/null -w '%{http_code}\n' $B/api/sites  # 401 sin token
+curl -s -o /dev/null -w '%{http_code}\n' $B/login      # 200: respaldo del SPA
+curl -s -o /dev/null -w '%{http_code}\n' $B/mapa       # 200: respaldo del SPA
 ```
 
-En el navegador: entrar con `profesor@rutaviva.mx` / `RutaViva2026`, abrir `/mapa`,
-y recargar estando en `/mapa` (el rewrite `/(.*)` → `frontend` hace el mismo papel que
-`try_files $uri /index.html` en Nginx).
+`/api/health` debe traer `sites=16, zones=3, categories=6, events=8, reviews=10`. Si
+responde `503`, la base no está conectada: revisa `MONGODB_URI` en el servicio `backend`
+y que la lista de acceso de Atlas esté en **Active** y no en *Pending*.
+
+En el navegador: entrar con `profesor@rutaviva.mx` / `RutaViva2026`, abrir `/mapa` y
+**recargar estando en `/mapa`** — esa recarga es la prueba del respaldo del SPA. Después,
+hacer clic en el mapa para registrar un sitio: debe aparecer el marcador azul
+arrastrable, no un recuadro de imagen rota.
 
 ---
 

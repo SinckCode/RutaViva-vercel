@@ -4,7 +4,7 @@
 > El repositorio principal del proyecto, y el que se entrega, es
 > [SinckCode/RutaViva](https://github.com/SinckCode/RutaViva); esta copia existe para
 > tener la aplicación en línea sin depender del servidor propio. El código es el mismo
-> salvo tres archivos, detallados en [`DESPLIEGUE-VERCEL.md`](DESPLIEGUE-VERCEL.md).
+> salvo cuatro archivos, detallados en [`DESPLIEGUE-VERCEL.md`](DESPLIEGUE-VERCEL.md).
 
 Proyecto final · **Aplicación de Sistemas Geo-Referenciados** · Universidad La Salle Bajío · Grupo 712
 

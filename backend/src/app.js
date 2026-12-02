@@ -15,6 +15,8 @@ const {
     errorHandler
 } = require("./middlewares/error.handler");
 
+const { ensureDatabaseConnection } = require("./middlewares/database.middleware");
+
 const app = express();
 
 /* Origenes permitidos para el frontend, declarados en el .env.
@@ -135,6 +137,16 @@ async function countCollections() {
 
     return Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b)));
 }
+
+/* Todo lo que cuelga de /api necesita la base, así que la conexión se
+   garantiza aquí, una sola vez y para todas esas rutas. Va ANTES de
+   /api/health a propósito: así la salud informa del estado real después de
+   haber intentado conectar, y no de un "desconectado" que nadie intentó
+   resolver.
+
+   Quedan fuera / y /favicon.ico, que no consultan nada y no tienen por qué
+   caerse si la base no responde. */
+app.use("/api", ensureDatabaseConnection);
 
 /* Estado del servidor y de la conexión con MongoDB.
    Con la conexión viva añade el conteo por colección: así una revisión a
